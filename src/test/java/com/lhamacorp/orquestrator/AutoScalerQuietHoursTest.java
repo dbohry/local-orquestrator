@@ -91,6 +91,7 @@ class AutoScalerQuietHoursTest {
     void usesNormalScaling_outsideWindow() {
         service(4, Map.of("autoscaling", "true", "quiet-hours", "22:00-06:00", "quiet-timezone", "UTC"));
         when(client.listTasksCmd().withServiceFilter(anyString()).withStateFilter(any()).exec()).thenReturn(List.of());
+        clearInvocations(client); // drop the calls made while stubbing
 
         scaler(DAY).evaluate();
 
