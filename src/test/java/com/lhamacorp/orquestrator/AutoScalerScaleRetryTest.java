@@ -1,6 +1,7 @@
 package com.lhamacorp.orquestrator;
 
 import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.command.UpdateServiceCmd;
 import com.github.dockerjava.api.exception.InternalServerErrorException;
 import com.github.dockerjava.api.model.ResourceVersion;
 import com.github.dockerjava.api.model.Service;
@@ -31,10 +32,14 @@ class AutoScalerScaleRetryTest {
             Map.of("autoscaling", "true", "quiet-hours", "22:00-06:00", "quiet-timezone", "UTC");
 
     private DockerClient client;
+    private UpdateServiceCmd updateCmd;
 
     @BeforeEach
     void setUp() {
         client = mock(DockerClient.class, RETURNS_DEEP_STUBS);
+        updateCmd = mock(UpdateServiceCmd.class);
+        when(updateCmd.withVersion(anyLong())).thenReturn(updateCmd);
+        when(client.updateServiceCmd(anyString(), any())).thenReturn(updateCmd);
 
         var listed = serviceWithVersion(4, 10L);   // stale copy from the list call
         var services = List.of(listed);
@@ -66,8 +71,8 @@ class AutoScalerScaleRetryTest {
 
         run();
 
-        verify(client.updateServiceCmd(anyString(), any())).withVersion(42L);
-        verify(client.updateServiceCmd(anyString(), any()), never()).withVersion(10L);
+        verify(updateCmd).withVersion(42L);
+        verify(updateCmd, never()).withVersion(10L);
     }
 
     @Test
@@ -75,9 +80,9 @@ class AutoScalerScaleRetryTest {
         var first = serviceWithVersion(4, 42L);
         var second = serviceWithVersion(4, 43L);
         when(client.inspectServiceCmd("svc-1").exec()).thenReturn(first).thenReturn(second);
-        when(client.updateServiceCmd(anyString(), any()).withVersion(anyLong()).exec())
-                .thenThrow(new InternalServerErrorException("rpc error: code = Unknown desc = update out of sequence"))
-                .thenReturn(null);
+        doThrow(new InternalServerErrorException("rpc error: code = Unknown desc = update out of sequence"))
+                .doNothing()
+                .when(updateCmd).exec();
         clearInvocations(client); // drop the calls made while stubbing
 
         run();
@@ -85,15 +90,14 @@ class AutoScalerScaleRetryTest {
         var spec = ArgumentCaptor.forClass(ServiceSpec.class);
         verify(client, times(2)).updateServiceCmd(eq("svc-1"), spec.capture());
         assertEquals(1, spec.getValue().getMode().getReplicated().getReplicas());
-        verify(client.updateServiceCmd(anyString(), any())).withVersion(43L);
+        verify(updateCmd).withVersion(43L);
     }
 
     @Test
     void givesUpAfterSecondOutOfSequence() {
         var fresh = serviceWithVersion(4, 42L);
         when(client.inspectServiceCmd("svc-1").exec()).thenReturn(fresh);
-        when(client.updateServiceCmd(anyString(), any()).withVersion(anyLong()).exec())
-                .thenThrow(new InternalServerErrorException("update out of sequence"));
+        doThrow(new InternalServerErrorException("update out of sequence")).when(updateCmd).exec();
         clearInvocations(client);
 
         run(); // error is caught per service, not propagated
@@ -105,8 +109,7 @@ class AutoScalerScaleRetryTest {
     void doesNotRetryOtherServerErrors() {
         var fresh = serviceWithVersion(4, 42L);
         when(client.inspectServiceCmd("svc-1").exec()).thenReturn(fresh);
-        when(client.updateServiceCmd(anyString(), any()).withVersion(anyLong()).exec())
-                .thenThrow(new InternalServerErrorException("something else broke"));
+        doThrow(new InternalServerErrorException("something else broke")).when(updateCmd).exec();
         clearInvocations(client);
 
         run();
