@@ -46,6 +46,16 @@ Add these labels to any Swarm service to enable auto-scaling:
 | `scale-up-cpu` | `70` | CPU % threshold to add a replica |
 | `scale-down-cpu` | `30` | CPU % threshold to remove a replica |
 
+### Quiet hours (e.g. overnight)
+
+Pin a service to a fixed replica count during a daily time window. While the window is active, CPU-based scaling is paused and the service is set straight to `quiet-replicas`; afterwards normal autoscaling scales it back up.
+
+| Label | Default | Description |
+|-------|---------|-------------|
+| `quiet-hours` | — | Window as `HH:mm-HH:mm`, may cross midnight (e.g. `22:00-06:00`). Start inclusive, end exclusive |
+| `quiet-replicas` | `1` | Replica count during the window |
+| `quiet-timezone` | system zone | IANA zone id, e.g. `America/Sao_Paulo` (the container usually runs in UTC) |
+
 ## Environment Variables
 
 | Variable | Default | Description |

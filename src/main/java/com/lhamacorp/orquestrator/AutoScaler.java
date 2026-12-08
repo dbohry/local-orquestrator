@@ -6,6 +6,7 @@ import com.github.dockerjava.api.model.Task;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +26,16 @@ public class AutoScaler {
     private final DockerClient managerClient;
     private final ContainerStatsCollector statsCollector;
 
+    private final Clock clock;
+
     public AutoScaler(DockerClient managerClient, ContainerStatsCollector statsCollector) {
+        this(managerClient, statsCollector, Clock.systemDefaultZone());
+    }
+
+    AutoScaler(DockerClient managerClient, ContainerStatsCollector statsCollector, Clock clock) {
         this.managerClient = managerClient;
         this.statsCollector = statsCollector;
+        this.clock = clock;
     }
 
     public void evaluate() {
@@ -56,6 +64,17 @@ public class AutoScaler {
 
             ScalingPolicy policy = ScalingPolicy.fromLabels(labels);
             long current = spec.getMode().getReplicated().getReplicas();
+
+            var quiet = QuietHours.fromLabels(labels).filter(q -> q.isActive(clock));
+            if (quiet.isPresent()) {
+                long pinned = quiet.get().replicas();
+                if (pinned != current) {
+                    log.info("Service: {} | Quiet hours active | Replicas: {}/{} | Action: PIN", spec.getName(), current, pinned);
+                    scale(service, pinned);
+                }
+                return;
+            }
+
             double avgCpu = collectServiceCpu(service);
             if (Double.isNaN(avgCpu)) return;
 
