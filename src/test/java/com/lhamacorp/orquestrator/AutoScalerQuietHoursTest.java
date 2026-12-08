@@ -41,6 +41,7 @@ class AutoScalerQuietHoursTest {
         when(service.getId()).thenReturn("svc-1");
         when(service.getSpec()).thenReturn(spec);
         when(client.listServicesCmd().exec()).thenReturn(List.of(service));
+        when(client.inspectServiceCmd("svc-1").exec()).thenReturn(service);
         return service;
     }
 

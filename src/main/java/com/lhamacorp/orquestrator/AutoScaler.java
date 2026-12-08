@@ -1,6 +1,7 @@
 package com.lhamacorp.orquestrator;
 
 import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.exception.InternalServerErrorException;
 import com.github.dockerjava.api.model.Service;
 import com.github.dockerjava.api.model.Task;
 import org.slf4j.Logger;
@@ -22,6 +23,8 @@ import static java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor;
 public class AutoScaler {
 
     private static final Logger log = LoggerFactory.getLogger(AutoScaler.class);
+
+    private static final int MAX_SCALE_ATTEMPTS = 2;
 
     private final DockerClient managerClient;
     private final ContainerStatsCollector statsCollector;
@@ -133,10 +136,25 @@ public class AutoScaler {
     }
 
     private void scale(Service service, long target) {
-        var updatedSpec = service.getSpec();
-        updatedSpec.getMode().getReplicated().withReplicas((int) target);
-        managerClient.updateServiceCmd(service.getId(), updatedSpec)
-                .withVersion(service.getVersion().getIndex())
-                .exec();
+        for (int attempt = 1; ; attempt++) {
+            // Re-read right before updating: the service list was fetched earlier in the poll
+            // (stats collection is slow), so its version may be stale by now.
+            Service fresh = managerClient.inspectServiceCmd(service.getId()).exec();
+            var updatedSpec = fresh.getSpec();
+            updatedSpec.getMode().getReplicated().withReplicas((int) target);
+            try {
+                managerClient.updateServiceCmd(fresh.getId(), updatedSpec)
+                        .withVersion(fresh.getVersion().getIndex())
+                        .exec();
+                return;
+            } catch (InternalServerErrorException e) {
+                if (attempt >= MAX_SCALE_ATTEMPTS || !isOutOfSequence(e)) throw e;
+                log.warn("Service {} changed during update (out of sequence), retrying", updatedSpec.getName());
+            }
+        }
+    }
+
+    private static boolean isOutOfSequence(InternalServerErrorException e) {
+        return e.getMessage() != null && e.getMessage().contains("out of sequence");
     }
 }

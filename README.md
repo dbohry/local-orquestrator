@@ -56,6 +56,8 @@ Pin a service to a fixed replica count during a daily time window. While the win
 | `quiet-replicas` | `1` | Replica count during the window |
 | `quiet-timezone` | system zone | IANA zone id, e.g. `America/Sao_Paulo` (the container usually runs in UTC) |
 
+`quiet-replicas` takes priority over `min-replicas` while the window is active, so a service can drop below its min overnight. When the window ends, normal autoscaling brings it back up to `min-replicas` (one replica per poll).
+
 ## Environment Variables
 
 | Variable | Default | Description |
