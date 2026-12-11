@@ -84,17 +84,16 @@ public class AutoScaler {
             long target = policy.decide(current, avgCpu);
             boolean scaling = target != current;
 
-            log.info("Service: {} | Load: {}% | Replicas: {}/{} (Limits: {}-{}) | Action: {}",
-                    spec.getName(),
-                    String.format("%.2f", avgCpu),
-                    current,
-                    target,
-                    policy.min(),
-                    policy.max(),
-                    scaling ? ("SCALE " + (target > current ? "UP" : "DOWN")) : "NONE"
-            );
-
             if (scaling) {
+                log.info("Service: {} | Load: {}% | Replicas: {}/{} (Limits: {}-{}) | Action: {}",
+                        spec.getName(),
+                        String.format("%.2f", avgCpu),
+                        current,
+                        target,
+                        policy.min(),
+                        policy.max(),
+                        "SCALE " + (target > current ? "UP" : "DOWN")
+                );
                 scale(service, target);
             }
         });
