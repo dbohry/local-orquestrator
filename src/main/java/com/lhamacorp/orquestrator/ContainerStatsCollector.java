@@ -16,7 +16,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 public class ContainerStatsCollector {
 
     private static final Logger log = LoggerFactory.getLogger(ContainerStatsCollector.class);
-    private static final int STATS_TIMEOUT_SECONDS = 2;
+    private static final int STATS_TIMEOUT_SECONDS = 10;
 
     private final DockerClientFactory clientFactory;
     private final ClusterConfig clusterConfig;
@@ -73,9 +73,11 @@ public class ContainerStatsCollector {
                 });
 
         try {
-            latch.await(STATS_TIMEOUT_SECONDS, SECONDS);
+            if (!latch.await(STATS_TIMEOUT_SECONDS, SECONDS)) {
+                log.warn("Stats timeout on {} for container {}", host, containerId);
+            }
         } catch (InterruptedException e) {
-            log.warn("Stats timeout for container {}", containerId);
+            log.warn("Interrupted while reading stats for container {}", containerId);
             Thread.currentThread().interrupt();
             return null;
         }
