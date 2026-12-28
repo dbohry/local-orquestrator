@@ -78,13 +78,24 @@ public class AutoScaler {
                 return;
             }
 
+            // Replica limits don't depend on load, so enforce them even when stats are unavailable.
+            if (current < policy.min() || current > policy.max()) {
+                long target = policy.decide(current, Double.NaN);
+                log.info("Service: {} | Outside replica limits | Replicas: {}/{} (Limits: {}-{}) | Action: {}",
+                        spec.getName(), current, target, policy.min(), policy.max(), action(current, target));
+                scale(service, target);
+                return;
+            }
+
             double avgCpu = collectServiceCpu(service);
-            if (Double.isNaN(avgCpu)) return;
+            if (Double.isNaN(avgCpu)) {
+                if (current > 0) log.warn("Service: {} | No CPU stats, skipping", spec.getName());
+                return;
+            }
 
             long target = policy.decide(current, avgCpu);
-            boolean scaling = target != current;
 
-            if (scaling) {
+            if (target != current) {
                 log.info("Service: {} | Load: {}% | Replicas: {}/{} (Limits: {}-{}) | Action: {}",
                         spec.getName(),
                         String.format("%.2f", avgCpu),
@@ -92,11 +103,15 @@ public class AutoScaler {
                         target,
                         policy.min(),
                         policy.max(),
-                        "SCALE " + (target > current ? "UP" : "DOWN")
+                        action(current, target)
                 );
                 scale(service, target);
             }
         });
+    }
+
+    private static String action(long current, long target) {
+        return "SCALE " + (target > current ? "UP" : "DOWN");
     }
 
     private double collectServiceCpu(Service service) {

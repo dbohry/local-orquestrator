@@ -15,6 +15,8 @@ The orchestrator periodically:
 2. Collects CPU stats from each running task via the Docker API on each node
 3. Computes average CPU and applies the scaling policy (scale up/down by 1 replica)
 
+A service outside `min-replicas`/`max-replicas` is moved back towards the limit first, without waiting for CPU stats.
+
 ## Architecture
 
 ```mermaid
